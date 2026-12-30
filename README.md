@@ -33,6 +33,8 @@ The build script inlines the source modules into the root `index.html`.
 
 ## GitHub Pages
 
-The workflow in `.github/workflows/deploy-pages.yml` rebuilds and deploys the site when changes are pushed to `main`. The project site URL is:
+For the first deployment, open the repository's **Settings → Pages**, then set **Build and deployment → Source** to **GitHub Actions**. After that one-time setup, the workflow in `.github/workflows/deploy-pages.yml` rebuilds and deploys the site whenever changes are pushed to `main`.
+
+The project site URL is:
 
 https://sohail78692.github.io/Cute-Cottage/
