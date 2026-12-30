@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cute Cottage — fully procedural 3D scene</title>
+<style>
+  :root { color-scheme: light; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #a9d4f5;
+    font-family: "Segoe UI", ui-rounded, system-ui, -apple-system, sans-serif; }
+  canvas { display: block; touch-action: none; cursor: grab; opacity: 0; transition: opacity .8s ease; }
+  canvas.ready { opacity: 1; }
+  canvas:active { cursor: grabbing; }
+
+  .hud { position: fixed; left: 22px; top: 18px; pointer-events: none; color: #1d3550; }
+  .hud h1 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: .2px;
+    text-shadow: 0 1px 0 rgba(255,255,255,.55); }
+  .hud p { margin: 4px 0 0; font-size: 12.5px; opacity: .82; text-shadow: 0 1px 0 rgba(255,255,255,.45); }
+
+  .controls { position: fixed; right: 18px; top: 16px; display: flex; gap: 8px; flex-wrap: wrap;
+    justify-content: flex-end; max-width: 60vw; z-index: 5; }
+  .pill { border: 1px solid rgba(255,255,255,.45); background: rgba(255,255,255,.34);
+    color: #17324a; padding: 8px 14px; border-radius: 999px; font: inherit; font-size: 12.5px;
+    font-weight: 600; cursor: pointer; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    transition: background .18s, color .18s, border-color .18s, transform .08s; }
+  .pill:hover { background: rgba(255,255,255,.6); }
+  .pill:active { transform: scale(.96); }
+  .pill.active { background: #17324a; color: #f2f8ff; border-color: #17324a; }
+  .pill.dark-hud { background: rgba(15,25,45,.45); color: #fff; border-color: rgba(255,255,255,.35); }
+  .pill.dark-hud.active { background: #fff; color: #14263c; border-color: #fff; }
+
+  .bottom-right { position: fixed; right: 16px; bottom: 14px; z-index: 6; padding: 7px 11px;
+    border: 1px solid rgba(255,255,255,.24); border-radius: 8px; background: rgba(10,18,27,.78);
+    color: #f4f7fb; font-size: 12px; font-weight: 600; line-height: 1.25; opacity: 1;
+    pointer-events: none; text-shadow: 0 1px 2px rgba(0,0,0,.6); box-shadow: 0 3px 12px rgba(0,0,0,.2);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  .night-ui .hud { color: #e8f0ff; }
+  .night-ui .hud h1 { text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+  .zoom-ctl { position: fixed; right: 18px; top: 50%; transform: translateY(-50%); display: flex;
+    flex-direction: column; gap: 8px; z-index: 5; }
+  .pill.zoom { width: 42px; height: 42px; padding: 0; display: grid; place-items: center;
+    font-size: 23px; font-weight: 500; line-height: 1; }
+  .night-ui .zoom-ctl .pill { background: rgba(15,25,45,.45); color: #fff; border-color: rgba(255,255,255,.35); }
+  .night-ui .zoom-ctl .pill:hover { background: rgba(35,55,90,.65); }
+
+  @media (max-width: 640px) {
+    .hud h1 { font-size: 16px; }
+    .bottom-right { display: block; left: 12px; right: 12px; bottom: 10px; max-width: calc(100% - 46px);
+      margin: auto; text-align: center; font-size: 10px; padding: 6px 9px; }
+    .controls { left: 12px; right: 12px; max-width: none; justify-content: center; top: 58px; }
+    .zoom-ctl { right: 12px; gap: 10px; }
+    .pill.zoom { width: 46px; height: 46px; font-size: 25px; }
+  }
+
+  #fallback { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; gap: 10px;
+    align-items: center; justify-content: center; padding: 28px; text-align: center; color: #17324a;
+    background: linear-gradient(#8fc4ee, #dcecfb); }
+  #fallback[hidden] { display: none; }
+  #fallback h2 { margin: 0; font-size: 20px; }
+  #fallback p { margin: 0; max-width: 460px; font-size: 14px; line-height: 1.5; opacity: .85; }
+</style>
+</head>
+<body>
+<div class="hud">
+  <h1>Cute Cottage</h1>
+</div>
+<div class="controls">
+  <button class="pill active" data-preset="day">Day</button>
+  <button class="pill" data-preset="golden">Golden hour</button>
+  <button class="pill" data-preset="night">Night</button>
+  <button class="pill active" id="rotateBtn" title="Toggle auto-rotate">Auto-rotate</button>
+  <button class="pill" id="resetBtn" title="Reset the camera">Reset view</button>
+</div>
+<div class="zoom-ctl" role="group" aria-label="Zoom">
+  <button class="pill zoom" id="zoomIn" title="Zoom in (+)" aria-label="Zoom in">+</button>
+  <button class="pill zoom" id="zoomOut" title="Zoom out (−)" aria-label="Zoom out">−</button>
+</div>
+<div class="bottom-right">drag to orbit · scroll or pinch to zoom · double-click to reset</div>
+
+<div id="fallback" hidden role="alert">
+  <h2>The cottage could not be drawn</h2>
+  <p></p>
+</div>
+<script>
+  // Visible failure path: shown if the 3D library / WebGL never comes up, or the context is lost.
+  window.__showFallback = function (msg) {
+    var el = document.getElementById('fallback');
+    if (!el) return;
+    el.hidden = false;
+    if (msg) el.querySelector('p').textContent = msg;
+  };
+  setTimeout(function () {
+    if (!window.__app) window.__showFallback('Still waiting for the 3D engine. If this message stays, Three.js could not be loaded from the CDN (check your internet connection) or WebGL is disabled.');
+  }, 10000);
+</script>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+/*__TEXTURES__*/
+
+/*__WORLD__*/
+
+/*__MAIN__*/
+</script>
+</body>
+</html>
